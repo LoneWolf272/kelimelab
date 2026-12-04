@@ -1,5 +1,25 @@
-const CACHE='kelimelab-pwa-v145-sentences-complete';
-const ASSETS=['./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
-self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting()))});
-self.addEventListener('activate',event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('kelimelab-pwa-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
-self.addEventListener('fetch',event=>{const req=event.request;if(req.method!=='GET'||new URL(req.url).origin!==self.location.origin)return;if(req.mode==='navigate'){const fresh=fetch(req).then(async response=>{if(response.ok){const cache=await caches.open(CACHE);await cache.put('./index.html',response.clone());}return response;});event.waitUntil(fresh.then(()=>{},()=>{}));event.respondWith(fresh.catch(async()=>{const cache=await caches.open(CACHE);return (await cache.match('./index.html'))||Response.error();}));return;}event.respondWith(caches.open(CACHE).then(async cache=>{const cached=await cache.match(req);if(cached)return cached;const response=await fetch(req);if(response.ok)await cache.put(req,response.clone());return response;}));});
+const CACHE='kelimelab-pwa-v157-live-duel-10';
+const ASSETS=['./','./index.html','./local-transfer.js','./stability-v150.js','./cloud-v151.js?v=157.9','./duel-game.js?v=157.9','./duel.js?v=157.9','./duel.css?v=157.9','./cards-data.js','./grammar-data.js','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
+self.addEventListener('install',event=>event.waitUntil((async()=>{const cache=await caches.open(CACHE);try{await cache.addAll(ASSETS.map(path=>new Request(path,{cache:'reload'})));}catch(e){await caches.delete(CACHE);throw e;}})()));
+self.addEventListener('activate',event=>event.waitUntil((async()=>{for(const key of await caches.keys())if(key.startsWith('kelimelab-pwa-')&&key!==CACHE)await caches.delete(key);await self.clients.claim();})()));
+self.addEventListener('fetch',event=>{
+ const req=event.request;
+ const url=new URL(req.url);
+ if(req.method!=='GET'||url.origin!==self.location.origin)return;
+ const asset=ASSETS.find(path=>new URL(path,self.registration.scope).href===url.href);
+ if(req.mode==='navigate'){
+  event.respondWith((async()=>{
+   try {
+    const response=await fetch(req,{cache:'no-cache'});
+    if(response.status<500)return response;
+   }catch{}
+   const cache=await caches.open(CACHE);
+   return await cache.match('./index.html')||Response.error();
+  })());
+ }else if(asset){
+  event.respondWith((async()=>{
+   const cache=await caches.open(CACHE);
+   return await cache.match(asset)||fetch(req);
+  })());
+ }
+});

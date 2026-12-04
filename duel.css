@@ -1,0 +1,47 @@
+#duelScreen .duel-content {
+  width: 100%;
+  max-width: 560px;
+  margin-inline: auto;
+}
+
+#duelScreen [hidden] { display: none !important; }
+#duelScreen label { display: block; margin: 12px 0; }
+#duelScreen .duel-content :is(input, select, button) {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  margin: 5px 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#duelScreen button:disabled { opacity: .55; }
+#duelScreen button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+#duelLobby { padding-block: 10px; }
+#duelCode { display: inline-block; font-size: 24px; letter-spacing: .14em; }
+#duelClock { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
+#duelQuestion { margin-block: 12px; }
+#duelQuestion p { margin-bottom: 4px; }
+#duelStatus:empty, #duelError:empty { margin: 0; }
+#duelError { font-weight: 650; }
+#duelScreen #duelOptions button[data-feedback="correct"]:disabled {
+  background: #146338 !important;
+  color: white !important;
+  border: 2px solid #58f99c !important;
+  box-shadow: 0 0 12px #58f99c !important;
+  opacity: 1 !important;
+  filter: none !important;
+}
+#duelScreen #duelOptions button[data-feedback="incorrect"]:disabled {
+  background: #94243c !important;
+  color: white !important;
+  border: 2px solid #ff718b !important;
+  box-shadow: 0 0 12px #ff718b !important;
+  opacity: 1 !important;
+  filter: none !important;
+}
+#duelFeedback { min-height: 1.5em; font-weight: 700; }
+#klPlayerNameForm label { display: block; margin-bottom: 6px; }
+#klPlayerNameForm .kl-player-name-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+#klPlayerNameForm input { flex: 1 1 140px; min-width: 0; min-height: 44px; }
+#klPlayerNameForm button { min-height: 44px; }
+#klPlayerNameStatus:empty { margin: 0; }
