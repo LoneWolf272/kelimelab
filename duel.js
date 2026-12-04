@@ -104,8 +104,7 @@
   });
 
   function online(s) {
-    return navigator.onLine && !s.cached && s.offset !== undefined &&
-      performance.now() - s.lastSync < presenceWindow;
+    return navigator.onLine && !s.cached && !s.ended;
   }
 
   function serverNow(s) {
@@ -117,7 +116,7 @@
   }
 
   function watch(connection, ref) {
-    const s = { ...connection, ref, cached: true, nextPulse: 0, nextTransition: 0, samples: [] };
+    const s = { ...connection, ref, cached: true, writing: false, nextPulse: 0, nextTransition: 0, samples: [] };
     session = s;
     $('duelInput').value = ref.id;
     $('duelCode').textContent = ref.id;
@@ -130,6 +129,7 @@
         const room = snapshot.data();
         if (!s.room?.guest && room.guest) s.nextPulse = 0;
         s.room = room;
+        if (!s.cached) sampleClock(s, room);
         if (room.guest && !s.winListeners) watchWins(s, room);
       }
       else if (!s.cached) s.ended = true;
@@ -242,36 +242,40 @@
     });
   }
 
+  function sampleClock(s, room) {
+    const probe = s.clockProbe;
+    if (!probe) return;
+    const timestamp = room[probe.role].seenAt?.toMillis();
+    if (timestamp == null || timestamp === probe.previous) return;
+    const received = performance.now();
+    const latency = received - probe.sent;
+    if (latency >= presenceWindow) return;
+    s.clockProbe = null;
+    const estimate = timestamp - (probe.sent + received) / 2;
+    s.samples = s.samples.filter(sample => received - sample.received < 45000);
+    s.samples.push({ estimate, latency, received });
+    s.offset = s.samples.reduce((a, b) => b.latency <= a.latency ? b : a).estimate;
+  }
+
   async function pulse(s) {
     if (s.pulsing || !navigator.onLine || performance.now() < s.nextPulse) return;
     s.pulsing = true;
     s.nextPulse = performance.now() + (s.samples.length < 3 ? 800 : pulseInterval);
+    const room = s.room;
+    const role = getRole(room, s.uid);
+    s.clockProbe = { role, sent: performance.now(), previous: room[role].seenAt?.toMillis() };
     try {
-      const room = s.room;
-      const role = getRole(room, s.uid);
-      const patch = { [role + '.seenAt']: s.f.serverTimestamp() };
-      if (room.guest && s.name && room[role].name !== s.name) patch[role + '.name'] = s.name;
-      const sent = performance.now();
-      await s.f.updateDoc(s.ref, patch);
-      const received = performance.now();
+      await s.f.updateDoc(s.ref, { [role + '.seenAt']: s.f.serverTimestamp() });
       if (session !== s) return;
-      const snapshot = await s.f.getDocFromServer(s.ref);
-      if (!snapshot.exists() || session !== s) return;
-      const seen = snapshot.data()[role].seenAt;
-      const latency = received - sent;
-      if (seen && latency < presenceWindow) {
-        // Sample the clock at the midpoint of the write round trip.
-        // Use a monotonic clock so device time changes never move the timer.
-        const estimate = seen.toMillis() - (sent + received) / 2;
-        s.samples = s.samples.filter(sample => received - sample.received < 45000);
-        s.samples.push({ estimate, latency, received });
-        const best = s.samples.reduce((a, b) => b.latency <= a.latency ? b : a);
-        s.offset = best.estimate;
-        s.lastSync = received;
+      // A committed write also confirms connectivity while the listener catches up.
+      s.cached = false;
+      if (room.guest && s.name && room[role].name !== s.name) {
+        await s.f.updateDoc(s.ref, { [role + '.seenAt']: s.f.serverTimestamp(), [role + '.name']: s.name });
       }
-      // The realtime listener owns the room state so a read cannot overwrite a newer snapshot.
     } catch (error) {
-      if (session === s && error.code === 'permission-denied') s.cached = true;
+      if (session === s && error.code === 'permission-denied') {
+        $('duelError').textContent = 'Oda güncellemesi reddedildi. Profildeki oyuncu adını ve oda süresini kontrol et.';
+      }
     } finally {
       s.pulsing = false;
     }
@@ -297,7 +301,7 @@
   }
 
   function transition(s, now) {
-    if (s.writing || !online(s) || performance.now() < s.nextTransition) return;
+    if (!Number.isFinite(now) || s.writing || !online(s) || performance.now() < s.nextTransition) return;
     const room = s.room;
     const phase = game.phase(room, now);
     const [host, guest] = [room.hostState, room.guestState];
@@ -385,7 +389,7 @@
     const room = s.room;
     const now = serverNow(s);
     const connected = online(s);
-    const phase = room && (connected || room.finishedAt) ? game.phase(room, now) : '';
+    const phase = room && (!room.startedAt || room.finishedAt || Number.isFinite(now)) ? game.phase(room, now) : '';
     $('duelReady').hidden = phase !== 'lobby' || !room.guest;
     $('duelRematch').hidden = phase !== 'result' || !connected ||
       now >= room.createdAt.toMillis() + roomWindow;
@@ -398,8 +402,8 @@
     if (s.ended || (room && now >= room.createdAt.toMillis() + 20 * 60 * 1000)) {
       status = 'Oda kapandı. Yeni bir oda açabilirsin.';
       $('duelReady').hidden = $('duelRematch').hidden = $('duelClock').hidden = true;
-    } else if (!connected || !room) {
-      status = 'Sunucu bağlantısı bekleniyor…';
+    } else if (!room || !phase) {
+      status = !navigator.onLine ? 'İnternet bağlantısı bekleniyor…' : room ? 'Yarış saati eşitleniyor…' : 'Oda yükleniyor…';
     } else {
       const role = getRole(room, s.uid);
       const player = room[role];
@@ -410,7 +414,7 @@
       const nextIndex = Math.max(player.count, s.progress.next);
       if (s.feedback && (s.feedback.round !== room.round ||
           performance.now() >= s.feedback.until)) s.feedback = null;
-      const eligible = now < room.createdAt.toMillis() + roomWindow;
+      const eligible = !Number.isFinite(now) || now < room.createdAt.toMillis() + roomWindow;
       const start = room.startedAt ? game.startTime(room) : 0;
       const hostName = room.hostState.name || 'Oda sahibi';
       const guestName = room.guestState.name || 'Misafir';
@@ -422,7 +426,7 @@
       }
       $('duelScore').textContent = hostName + ' ' + room.hostState.score + ' · ' + guestName + ' ' + room.guestState.score;
       $('duelReady').textContent = player.ready ? 'Hazır durumunu kaldır' : 'Hazırım';
-      $('duelReady').disabled = !eligible || s.writing;
+      $('duelReady').disabled = !connected || !eligible || s.writing;
       $('duelRematch').textContent = player.rematch ? 'Rövanş isteğini geri al' : 'Rövanş iste';
       $('duelRematch').disabled = s.writing;
       if (phase === 'lobby') {
@@ -447,7 +451,8 @@
         if (opponent.rematch) status += ' Rakibin rövanş istiyor.';
         if (!eligible) status += ' Rövanş için yeni oda aç.';
       }
-      if (room.guest && eligible && !fresh(opponent, now) && phase !== 'finalizing') {
+      if (!connected) status = 'Bağlantı yeniden kuruluyor…';
+      else if (room.guest && eligible && !fresh(opponent, now) && phase !== 'finalizing') {
         status += ' Rakip bağlantısı bekleniyor.';
       }
     }
@@ -478,7 +483,7 @@
       }));
     }
     [...options.children].forEach((button, option) => {
-      button.disabled = s.progress.failed || Boolean(s.feedback);
+      button.disabled = !online(s) || s.progress.failed || Boolean(s.feedback);
       if (s.feedback && option === s.feedback.selected) {
         button.dataset.feedback = s.feedback.correct ? 'correct' : 'incorrect';
       } else {
