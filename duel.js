@@ -129,6 +129,7 @@
         const room = snapshot.data();
         if (!s.room?.guest && room.guest) s.nextPulse = 0;
         s.room = room;
+        $('duelDeckLabel').textContent = 'Deste · ' + (room.level === 'mixed' ? 'Karışık' : room.level.replace(/^topic:/, ''));
         if (!s.cached) sampleClock(s, room);
         if (room.guest && !s.winListeners) watchWins(s, room);
       }
@@ -175,6 +176,7 @@
               tx.set(ref, {
                 host: c.uid, guest: '', createdAt: c.f.serverTimestamp(), duration, level,
                 countdown: game.countdownSeconds, recordWins: true,
+                ...(level.startsWith('topic:') && { deckSize: game.deck(window.KL157Cards, level, code).length }),
                 round: 1, startedAt: null, finishedAt: null, hostState: empty(), guestState: empty()
               });
             } else {
@@ -438,8 +440,8 @@
         status = 'Yarış başlıyor';
       } else if (phase === 'race') {
         $('duelClock').textContent = Math.max(0, Math.ceil((start + room.duration * 1000 - now) / 1000)) + ' sn';
-        status = s.progress.failed ? 'Cevaplar sunucuyla eşitleniyor…' : nextIndex >= game.limit ? 'Soruların bitti. Sonuç bekleniyor…' : '';
-        if (s.feedback || nextIndex < game.limit) {
+        status = s.progress.failed ? 'Cevaplar sunucuyla eşitleniyor…' : nextIndex >= (room.deckSize ?? game.limit) ? 'Soruların bitti. Sonuç bekleniyor…' : '';
+        if (s.feedback || nextIndex < (room.deckSize ?? game.limit)) {
           renderQuestion(s, room, s.feedback?.count ?? nextIndex);
           questionVisible = true;
         }
@@ -472,7 +474,7 @@
     const options = $('duelOptions');
     if (s.questionIndex !== index) {
       s.questionIndex = index;
-      $('duelPosition').textContent = 'Soru ' + (index + 1) + ' / ' + game.limit;
+      $('duelPosition').textContent = 'Soru ' + (index + 1) + ' / ' + (room.deckSize ?? game.limit);
       $('duelWord').textContent = question.word;
       options.replaceChildren(...question.options.map((label, option) => {
         const button = document.createElement('button');

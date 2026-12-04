@@ -1,5 +1,5 @@
-const CACHE='kelimelab-pwa-v157-live-duel-11';
-const ASSETS=['./','./index.html','./local-transfer.js','./stability-v150.js','./cloud-v151.js?v=157.10','./duel-game.js?v=157.10','./duel.js?v=157.10','./duel.css?v=157.10','./cards-data.js','./grammar-data.js','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
+const CACHE='kelimelab-pwa-v157-live-duel-12';
+const ASSETS=['./','./index.html','./local-transfer.js','./stability-v150.js','./cloud-v151.js?v=157.11','./duel-game.js?v=157.11','./duel.js?v=157.11','./duel.css?v=157.11','./cards-data.js','./grammar-data.js','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',event=>event.waitUntil((async()=>{const cache=await caches.open(CACHE);try{await cache.addAll(ASSETS.map(path=>new Request(path,{cache:'reload'})));}catch(e){await caches.delete(CACHE);throw e;}})()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{for(const key of await caches.keys())if(key.startsWith('kelimelab-pwa-')&&key!==CACHE)await caches.delete(key);await self.clients.claim();})()));
 self.addEventListener('fetch',event=>{

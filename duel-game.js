@@ -22,7 +22,7 @@ const KL157Game = (() => {
     }
     const unique = new Map();
     for (const card of cards) {
-      if (level !== 'mixed' && card.level !== level) continue;
+      if (level.startsWith('topic:') ? card.category !== level.slice(6) : level !== 'mixed' && card.level !== level) continue;
       const word = card.en?.trim();
       const answer = card.tr?.trim();
       if (word && answer && !unique.has(word.toLowerCase())) {
@@ -31,7 +31,7 @@ const KL157Game = (() => {
     }
     const pool = [...unique.values()];
     const answers = [...new Set(pool.map(card => card.answer))];
-    if (pool.length < limit || answers.length < 4) throw Error('Bu seviye için yeterli yarış sorusu yok.');
+    if (pool.length < 4 || answers.length < 4) throw Error('Bu seviye için yeterli yarış sorusu yok.');
     return shuffle(pool).slice(0, limit).map(({ word, answer }) => {
       const decoys = shuffle(answers.filter(text => text !== answer)).slice(0, 3);
       const options = shuffle([answer, ...decoys]);
@@ -49,7 +49,7 @@ const KL157Game = (() => {
     const start = startTime(room);
     if (now < start) return 'countdown';
     if (now >= start + room.duration * 1000 ||
-        (room.hostState.count === limit && room.guestState.count === limit)) return 'finalizing';
+        (room.hostState.count === (room.deckSize ?? limit) && room.guestState.count === (room.deckSize ?? limit))) return 'finalizing';
     return 'race';
   }
 
